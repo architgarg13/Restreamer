@@ -1,0 +1,7 @@
+# NAME | INPUT_RTSP | OUTPUT_PATH
+# One camera per line. '#' disables a line.
+# URL-encode special chars in the password (e.g. '@' -> %40).
+# OUTPUT_PATH must be unique per camera (MediaMTX allows one publisher per path).
+cam150|rtsp://admin:YourPass%40123@11.11.76.150:554/profile1|pushedstream_150
+cam160|rtsp://admin:YourPass%40123@11.11.76.160:554/profile1|pushedstream_160
+cam148|rtsp://admin:YourPass%40123@11.11.76.148:554/profile1|pushedstream_148

@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+agent/build/
+agent/dist/
+agent/*.spec
+agent/ffmpeg.exe
+agent/ffprobe.exe
+agent/ffdir/
+agent/ffmpeg.zip
+cameras.conf
