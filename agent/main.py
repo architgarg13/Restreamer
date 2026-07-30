@@ -17,7 +17,6 @@ import logging
 import argparse
 
 DEFAULT_MEDIAMTX = os.environ.get('RESTREAMER_MEDIAMTX', 'rtsp://103.150.187.51:8554')
-PORT = int(os.environ.get('RESTREAMER_PORT', '8080'))
 HOST = '127.0.0.1'
 
 
@@ -71,23 +70,33 @@ def cmd_probe(conf_arg):
     return 0 if ok == len(cams) else 1
 
 
-def _run_engine(mediamtx):
-    """Start the streaming engine + FastAPI server (headless). Blocks."""
+def _run_engine(mediamtx, port):
+    """Start the streaming engine + FastAPI server (headless) on a loopback port. Blocks."""
     import uvicorn
     from server import Manager, create_app
     manager = Manager(mediamtx)
     manager.start_all()
     log.info('worker streaming %d camera(s) -> %s', len(manager.streams), mediamtx.rstrip('/'))
-    log.info('serving on http://%s:%d', HOST, PORT)
+    log.info('serving on http://%s:%d', HOST, port)
     app = create_app(manager)
     try:
-        uvicorn.run(app, host=HOST, port=PORT, log_level='warning')
+        uvicorn.run(app, host=HOST, port=port, log_level='warning')
     finally:
         manager.stop_all()
 
 
 def cmd_background():
-    _run_engine(DEFAULT_MEDIAMTX)
+    import portfile
+    # Single-instance: if a healthy worker is already up, don't start a second engine.
+    existing = portfile.read()
+    if portfile.health_ok(existing):
+        log.info('worker already running on port %s — exiting (single instance)', existing)
+        return
+    # Honor an explicit port (dev/tests); otherwise pick a free loopback port.
+    env_port = os.environ.get('RESTREAMER_PORT')
+    port = int(env_port) if env_port else portfile.free_port()
+    portfile.write(port)
+    _run_engine(DEFAULT_MEDIAMTX, port)
 
 
 def cmd_serve_legacy(conf_arg):
@@ -98,12 +107,22 @@ def cmd_serve_legacy(conf_arg):
     if conf:
         store.save(load_cameras(conf))
         log.info('loaded %d camera(s) from %s into the store', len(store.load()), conf)
-    _run_engine(DEFAULT_MEDIAMTX)
+    import portfile
+    env_port = os.environ.get('RESTREAMER_PORT')
+    port = int(env_port) if env_port else portfile.free_port()
+    portfile.write(port)
+    _run_engine(DEFAULT_MEDIAMTX, port)
 
 
 def cmd_gui():
     import app
     app.run_gui()
+
+
+def cmd_apply_permissions():
+    """Elevated child: register the auto-start task in-process (assumes admin), then exit."""
+    import installer
+    installer.fix_permissions_inproc()
 
 
 def main():
@@ -113,8 +132,13 @@ def main():
     p.add_argument('--probe', nargs='?', const=True, default=False, help='test cameras in a file, exit')
     p.add_argument('--serve', nargs='?', const=True, default=False, help='legacy: stream a conf file')
     p.add_argument('--gui', action='store_true', help='open the setup GUI (default)')
+    p.add_argument('--apply-permissions', action='store_true',
+                   help='(elevated child) register auto-start, then exit')
     args = p.parse_args()
 
+    if args.apply_permissions:
+        cmd_apply_permissions()
+        return
     if args.probe is not False:
         conf = args.probe if isinstance(args.probe, str) else None
         sys.exit(cmd_probe(conf))

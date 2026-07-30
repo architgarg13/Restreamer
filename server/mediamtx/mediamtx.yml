@@ -1,0 +1,49 @@
+# Restreamer MediaMTX — Docker. Only overrides; MediaMTX fills the rest with defaults.
+
+###############################################
+# Logging — clean and understandable
+logLevel: info
+logDestinations: [stdout]
+
+readTimeout: 10s
+writeTimeout: 10s
+writeQueueSize: 512
+
+###############################################
+# Authentication — delegated to the control service over HTTP.
+# Every publish/read is authorized by http://control:9000/auth (2xx = allow).
+authMethod: http
+authHTTPAddress: http://control:9000/auth
+authHTTPExclude:
+- action: api
+- action: metrics
+- action: pprof
+
+###############################################
+# Internal HTTP API — used by the control poller. NOT published to the host.
+api: yes
+apiAddress: :9997
+
+metrics: no
+pprof: no
+playback: no
+
+###############################################
+# RTSP — the only media protocol. TCP only (UDP RTP ports are closed; we sit
+# behind an HAProxy TCP demux on 8554). rtspAddress is internal; HAProxy exposes 8554.
+rtsp: yes
+rtspTransports: [tcp]
+rtspAddress: :8554
+rtspAuthMethods: [basic]
+
+# Everything else off — their ports are closed and it cuts log noise.
+rtmp: no
+hls: no
+webrtc: no
+srt: no
+
+###############################################
+pathDefaults:
+  record: no
+paths:
+  all_others:

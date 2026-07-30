@@ -43,10 +43,16 @@ class Manager:
         self.streams: Dict[str, Stream] = {}
         self._lock = threading.RLock()
         for c in store.load():
-            self.streams[c['name']] = Stream(c['name'], c['input'], self._url(c['output']))
+            self.streams[c['name']] = Stream(
+                c['name'], c['input'], self._publish_url(c['output'], c.get('token', '')))
 
-    def _url(self, output_path: str) -> str:
-        return f"{self.mediamtx}/{output_path}"
+    def _publish_url(self, output_path: str, token: str = '') -> str:
+        """Build the RTSP publish URL, injecting the per-path token as credentials
+        (rtsp://publish:<token>@host:port/path) when a token is present."""
+        base = self.mediamtx
+        if token:
+            base = base.replace('rtsp://', f'rtsp://publish:{token}@', 1)
+        return f"{base}/{output_path}"
 
     def start_all(self):
         with self._lock:
@@ -58,14 +64,14 @@ class Manager:
             for s in self.streams.values():
                 s.stop()
 
-    def add(self, name: str, input_url: str, output_path: str) -> Dict[str, Any]:
+    def add(self, name: str, input_url: str, output_path: str, token: str = '') -> Dict[str, Any]:
         with self._lock:
             old = self.streams.pop(name, None)
             if old:
                 old.stop()
-            s = Stream(name, input_url, self._url(output_path))
+            s = Stream(name, input_url, self._publish_url(output_path, token))
             self.streams[name] = s
-            store.add({'name': name, 'input': input_url, 'output': output_path})
+            store.add({'name': name, 'input': input_url, 'output': output_path, 'token': token})
             s.start()
             return s.status()
 
@@ -85,7 +91,8 @@ class Manager:
             existing = {c['name']: c for c in store.load()}
             added = 0
             for c in incoming:
-                norm = {'name': c['name'], 'input': c['input'], 'output': _out_path(c['output'])}
+                norm = {'name': c['name'], 'input': c['input'],
+                        'output': _out_path(c['output']), 'token': c.get('token', '')}
                 existing[norm['name']] = norm
                 added += 1
             cams = list(existing.values())
@@ -93,7 +100,7 @@ class Manager:
             for c in cams:
                 if c['name'] in self.streams:
                     continue
-                s = Stream(c['name'], c['input'], self._url(c['output']))
+                s = Stream(c['name'], c['input'], self._publish_url(c['output'], c.get('token', '')))
                 self.streams[c['name']] = s
                 s.start()
         return {'added': added, 'total': len(cams)}
@@ -130,10 +137,23 @@ class AddReq(BaseModel):
     name: str
     rtsp: str
     pushed_stream: str
+    token: str = ''
+
+
+class AllocReq(BaseModel):
+    name: Optional[str] = None
 
 
 class ImportReq(BaseModel):
     text: str
+
+
+def _control_api(manager: 'Manager') -> str:
+    """Base URL of the server control API. Defaults to the MediaMTX host over HTTP
+    (same open port, demuxed by HAProxy)."""
+    import os
+    return (os.environ.get('RESTREAMER_CONTROL_API')
+            or manager.mediamtx.replace('rtsp://', 'http://', 1))
 
 
 def create_app(manager: Manager) -> FastAPI:
@@ -152,7 +172,7 @@ def create_app(manager: Manager) -> FastAPI:
     # ---- status / control (existing) ----
     @app.get('/api/health')
     def health():
-        return {'ok': True}
+        return {'ok': True, 'app': 'restreamer'}
 
     @app.get('/api/status')
     def status():
@@ -213,10 +233,27 @@ def create_app(manager: Manager) -> FastAPI:
             raise HTTPException(504, 'could not capture a frame')
         return Response(content=img, media_type='image/jpeg')
 
+    @app.post('/api/camera/allocate')
+    def camera_allocate(req: AllocReq):
+        """Ask the server control API for a fresh, never-used path + publish token."""
+        import json as _json
+        import urllib.request as _u
+        base = _control_api(manager).rstrip('/')
+        body = _json.dumps({'camera_id': req.name or None}).encode()
+        try:
+            r = _u.Request(f'{base}/get_url', data=body,
+                           headers={'Content-Type': 'application/json'}, method='POST')
+            with _u.urlopen(r, timeout=10) as resp:
+                data = _json.loads(resp.read().decode())
+            return {'ok': True, 'path': data['path'], 'token': data['token'],
+                    'control_api': base}
+        except Exception as e:
+            raise HTTPException(502, f'could not reach control API at {base}: {e}')
+
     @app.post('/api/camera/add')
     def camera_add(req: AddReq):
         name = re.sub(r'[^A-Za-z0-9_-]', '', req.name.strip()) or 'cam'
-        return manager.add(name, req.rtsp.strip(), _out_path(req.pushed_stream))
+        return manager.add(name, req.rtsp.strip(), _out_path(req.pushed_stream), req.token)
 
     @app.post('/api/cameras/import')
     def cameras_import(req: ImportReq):

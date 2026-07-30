@@ -40,23 +40,18 @@ Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; \
   StatusMsg: "Installing WebView2 runtime..."; Flags: waituntilterminated; Check: NeedsWebView2
 
-; 2) Firewall allow-rule for the app (outbound to the cloud).
-Filename: "{sys}\netsh.exe"; \
-  Parameters: "advfirewall firewall add rule name=Restreamer dir=out action=allow program=""{app}\{#AppExe}"" enable=yes profile=any"; \
-  Flags: runhidden
-
-; 3) Auto-start on power-on: ONSTART Scheduled Task running the headless worker as SYSTEM.
+; 2) Auto-start on power-on: ONSTART Scheduled Task running the headless worker as SYSTEM.
+;    (No firewall rule needed — the app's local server is loopback-only and outbound is allowed.)
 Filename: "{sys}\schtasks.exe"; \
   Parameters: "/create /tn Restreamer /tr ""\""{app}\{#AppExe}\"" --background"" /sc onstart /ru SYSTEM /rl HIGHEST /f"; \
   Flags: runhidden
 
-; 4) Launch the setup GUI now.
+; 3) Launch the setup GUI now.
 Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName} setup"; \
   Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{sys}\schtasks.exe"; Parameters: "/delete /tn Restreamer /f"; Flags: runhidden; RunOnceId: "DelTask"
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=Restreamer"; Flags: runhidden; RunOnceId: "DelFw"
 Filename: "{sys}\taskkill.exe"; Parameters: "/im {#AppExe} /f"; Flags: runhidden; RunOnceId: "KillApp"
 
 [Code]

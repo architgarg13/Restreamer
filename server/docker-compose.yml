@@ -1,0 +1,53 @@
+# Restreamer server stack. Only HAProxy publishes a host port (8554, the single open
+# port). MediaMTX and the control service are internal-only, reached via HAProxy /
+# the compose network.
+
+services:
+  haproxy:
+    image: haproxy:2.9
+    container_name: restreamer-haproxy
+    restart: unless-stopped
+    depends_on: [mediamtx, control]
+    ports:
+      - "${HOST_PORT:-8554}:8554"       # the ONLY exposed port
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    container_name: restreamer-mediamtx
+    restart: unless-stopped
+    environment:
+      - MTX_CONFPATH=/mediamtx.yml
+    volumes:
+      - ./mediamtx/mediamtx.yml:/mediamtx.yml:ro
+    # No host ports — rtsp :8554 and api :9997 are internal only.
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  control:
+    build: ./control
+    image: restreamer-control:latest
+    container_name: restreamer-control
+    restart: unless-stopped
+    environment:
+      - PUBLIC_HOST=${PUBLIC_HOST:-103.150.187.51}
+      - PUBLIC_PORT=8554
+      - MEDIAMTX_API=http://mediamtx:9997
+      - DB=/data/registry.db
+      - ALERT_WEBHOOK=${ALERT_WEBHOOK:-}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+    volumes:
+      - control-data:/data
+    # No host ports — reached via HAProxy on 8554 (HTTP) and by MediaMTX for /auth.
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+volumes:
+  control-data:

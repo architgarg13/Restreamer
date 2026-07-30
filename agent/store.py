@@ -45,9 +45,10 @@ def save(cams: List[Dict[str, str]]) -> None:
         p = conf_path()
         tmp = p + '.tmp'
         with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
-            f.write('# NAME | INPUT_RTSP | OUTPUT_PATH\n')
+            f.write('# NAME | INPUT_RTSP | OUTPUT_PATH | TOKEN\n')
             for c in cams:
-                f.write(f"{c['name']}|{c['input']}|{c['output']}\n")
+                token = c.get('token', '') or ''
+                f.write(f"{c['name']}|{c['input']}|{c['output']}|{token}\n")
         os.replace(tmp, p)
 
 

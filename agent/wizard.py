@@ -136,7 +136,7 @@ WIZARD_HTML = r"""<!doctype html>
       <img class="preview" id="previewImg" alt="camera preview">
       <div style="display:flex;gap:12px">
         <div style="flex:1"><label>Camera name</label><input id="camName" type="text" placeholder="cam150"></div>
-        <div style="flex:1"><label>Pushed stream number</label><input id="pushed" type="text" placeholder="150"></div>
+        <div style="flex:1"><label>Pushed stream <span class="muted">(blank = auto-assign from server)</span></label><input id="pushed" type="text" placeholder="auto"></div>
       </div>
       <div class="btns"><button class="ok" onclick="addCam(this)">▶ Start streaming this camera</button></div>
     </div>
@@ -196,9 +196,8 @@ async function loadPerms(){
     c.innerHTML='<div class="row"><span class="pill ok">dev</span><b>Running on non-Windows (dev)</b></div>';
     return;
   }
-  c.innerHTML=row('Administrator rights',p.admin,'needed to register auto-start')
-    +row('Auto-start on power-on',p.autostart,'runs in background after reboot')
-    +row('Firewall allowed',p.firewall,'lets it reach the cloud');
+  c.innerHTML=row('Auto-start on power-on',p.autostart,'runs in background after reboot')
+    +'<div class="muted" style="margin-top:8px">Fixing will ask for administrator approval (UAC).</div>';
 }
 async function fixPerms(btn){btn.disabled=true;const t=btn.textContent;btn.textContent='Applying…';
   await jpost('/api/permissions/fix');btn.textContent=t;btn.disabled=false;loadPerms();}
@@ -266,10 +265,25 @@ function onCameraOk(r){
 }
 async function addCam(btn){
   const name=document.getElementById('camName').value.trim();
-  const pushed=document.getElementById('pushed').value.trim();
-  if(!name||!pushed){alert('Enter a camera name and a pushed stream number.');return;}
-  btn.disabled=true;btn.textContent='Starting…';
-  await jpost('/api/camera/add',{name,rtsp:RTSP,pushed_stream:pushed});
+  let pushed=document.getElementById('pushed').value.trim();
+  if(!name){alert('Enter a camera name.');return;}
+  btn.disabled=true;
+  let token='';
+  if(!pushed){
+    // Auto-allocate a fresh path + token from the server control API.
+    btn.textContent='Assigning stream slot…';
+    try{
+      const a=await jpost('/api/camera/allocate',{name});
+      if(!a.path) throw new Error(a.detail||'allocation failed');
+      pushed=a.path; token=a.token;
+    }catch(e){
+      alert('Could not get a stream slot from the server: '+e.message+
+            '\\nYou can type a pushed stream manually instead.');
+      btn.disabled=false;btn.textContent='▶ Start streaming this camera';return;
+    }
+  }
+  btn.textContent='Starting…';
+  await jpost('/api/camera/add',{name,rtsp:RTSP,pushed_stream:pushed,token});
   // reset quick panel for next camera
   document.getElementById('previewCard').classList.add('hide');
   document.getElementById('camName').value='';document.getElementById('pushed').value='';

@@ -9,3 +9,7 @@ agent/ffprobe.exe
 agent/ffdir/
 agent/ffmpeg.zip
 cameras.conf
+.env
+**/.env
+server/**/*.db
+server/**/*.db-*

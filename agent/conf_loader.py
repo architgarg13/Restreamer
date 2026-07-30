@@ -34,7 +34,9 @@ def parse_line(line: str) -> Optional[Dict[str, str]]:
     name, inp, out = parts[0], parts[1], parts[2]
     if not name or not inp or not out:
         return None
-    return {'name': name, 'input': inp, 'output': out}
+    # Optional 4th field = per-path publish token (issued by the server /get_url).
+    token = parts[3] if len(parts) >= 4 else ''
+    return {'name': name, 'input': inp, 'output': out, 'token': token}
 
 
 def parse_text(text: str) -> List[Dict[str, str]]:
