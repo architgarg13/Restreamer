@@ -7,6 +7,7 @@ import subprocess
 from typing import Optional
 
 from ffmpeg_path import FFMPEG
+from util import hidden_kwargs
 
 
 def snapshot(rtsp_url: str, timeout: float = 12.0) -> Optional[bytes]:
@@ -22,7 +23,7 @@ def snapshot(rtsp_url: str, timeout: float = 12.0) -> Optional[bytes]:
             '-frames:v', '1', '-q:v', '3', '-f', 'image2', '-y', tmp,
         ]
         try:
-            subprocess.run(cmd, capture_output=True, timeout=timeout + 6)
+            subprocess.run(cmd, capture_output=True, timeout=timeout + 6, **hidden_kwargs())
         except subprocess.TimeoutExpired:
             return None
         if os.path.isfile(tmp) and os.path.getsize(tmp) > 0:

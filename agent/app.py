@@ -82,8 +82,15 @@ def run_gui():
         return
 
     if port:
-        webview.create_window('Restreamer', f'http://{HOST}:{port}/',
-                              width=940, height=700, min_size=(720, 560))
+        # Open maximized so the camera grid gets the whole screen; width/height are the
+        # size the window restores to. `maximized` is unknown to older pywebview builds.
+        opts = dict(width=1280, height=820, min_size=(900, 620))
+        try:
+            webview.create_window('Restreamer', f'http://{HOST}:{port}/',
+                                  maximized=True, **opts)
+        except TypeError:
+            logger.warning('pywebview does not support maximized= — opening windowed')
+            webview.create_window('Restreamer', f'http://{HOST}:{port}/', **opts)
     else:
         webview.create_window('Restreamer', html=_ERROR_PAGE, width=640, height=360)
     webview.start()   # blocks until window closed; the worker keeps running

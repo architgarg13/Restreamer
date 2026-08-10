@@ -1,70 +1,89 @@
 """The guided setup wizard as one self-contained page (inline CSS/JS, offline-safe).
 
-Steps: 1 Permissions -> 2 Connect to server -> 3 Add cameras (Quick guided with live
-preview, or Bulk file import) -> 4 Streaming (live flow animation + 'do not close').
+Steps: 1 Permissions -> 2 Connect to server -> 3 Add cameras (Quick guided by IP, or paste
+an RTSP URL directly, both with a live preview; or Bulk file import) -> 4 Streaming
+(live flow animation + 'do not close').
+
+Layout: the page is a full-height flex column so step 4 can hand the camera grid every
+pixel the window has. Steps 1-3 stay a centred reading column — forms get worse, not
+better, stretched across a maximized window. Step 4 embeds the grid from dashboard.py
+directly instead of in an iframe, so there is one header, one footer and one scroll
+context rather than two nested ones.
 """
 
-WIZARD_HTML = r"""<!doctype html>
+from theme import TOKENS_CSS, BASE_CSS, SPINNER_CSS
+from dashboard import DASH_CSS, DASH_JS, DASH_KPI_HTML, DASH_GRID_HTML, KPI_CSS
+
+WIZARD_HTML = (r"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Restreamer Setup</title>
 <style>
-  :root{--bg:#0b0f17;--panel:#131a26;--panel2:#0f1520;--line:#223047;--text:#e6edf6;
-    --muted:#8598b0;--live:#22c55e;--stall:#f59e0b;--down:#ef4444;--accent:#3b82f6;}
-  *{box-sizing:border-box}
-  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
-    background:var(--bg);color:var(--text);min-height:100vh}
-  header{padding:16px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
-  header h1{font-size:16px;margin:0;font-weight:650}
-  .stepper{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
-  .stepper .s{font-size:12px;color:var(--muted);padding:4px 10px;border-radius:999px;border:1px solid var(--line)}
-  .stepper .s.active{color:var(--text);border-color:var(--accent);background:#0b2447}
-  .stepper .s.done{color:var(--live);border-color:#14532d;background:#052e16}
-  main{max-width:760px;margin:0 auto;padding:26px 20px 60px}
+""" + TOKENS_CSS + BASE_CSS + SPINNER_CSS + KPI_CSS + DASH_CSS + r"""
+  /* ---- app shell: full height, the page itself never scrolls ---- */
+  body{display:flex;flex-direction:column;overflow:hidden}
+  header{flex:0 0 auto;padding:12px 20px;border-bottom:1px solid var(--line);
+    background:var(--surface-1);display:flex;align-items:center;gap:14px;min-width:0}
+  header h1{font-size:var(--t-lg);margin:0;font-weight:650;white-space:nowrap}
+  .stepper{display:flex;gap:6px;margin-left:auto;flex-wrap:nowrap}
+  .stepper .s{font-size:var(--t-sm);color:var(--muted);padding:4px 11px;border-radius:var(--r-pill);
+    border:1px solid var(--line);white-space:nowrap;transition:all var(--dur) var(--ease)}
+  .stepper .s.active{color:var(--text);border-color:var(--accent);background:var(--accent-dim)}
+  .stepper .s.done{color:var(--live);border-color:var(--live-line);background:var(--live-dim)}
+
+  /* min-height:0 is load-bearing — without it these flex children refuse to shrink
+     and the page scrolls no matter what the grid does. */
+  main{flex:1;min-height:0;display:flex;flex-direction:column}
   .step{display:none}
-  .step.show{display:block;animation:fade .25s ease}
-  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
-  h2{font-size:20px;margin:0 0 6px}
-  .lead{color:var(--muted);margin:0 0 20px;font-size:14px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
+  .step.show{animation:fade .22s var(--ease)}
+  .step:not(.wide).show{display:block;flex:1;min-height:0;overflow-y:auto;
+    max-width:880px;width:100%;margin:0 auto;padding:26px 20px 40px}
+  .step.wide.show{display:flex;flex-direction:column;flex:1;min-height:0;padding:0}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  h2{font-size:var(--t-xl);margin:0 0 6px}
+  .lead{color:var(--muted);margin:0 0 20px;font-size:var(--t-base)}
+  .card{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:var(--r-lg);
+    box-shadow:var(--shadow-2);padding:18px;margin-bottom:14px}
   .row{display:flex;align-items:center;gap:12px;padding:8px 0}
   .row .ic{width:22px;height:22px;flex:0 0 auto}
-  label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
-  input[type=text],input[type=password],textarea{width:100%;background:var(--panel2);color:var(--text);
-    border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:14px;font-family:inherit}
-  textarea{min-height:120px;resize:vertical;white-space:pre;font-family:ui-monospace,monospace;font-size:12px}
-  button{background:var(--accent);color:#fff;border:0;border-radius:9px;padding:10px 16px;
-    font-size:14px;font-weight:600;cursor:pointer}
-  button.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
-  button.ok{background:var(--live)}
-  button:disabled{opacity:.5;cursor:default}
+  label{display:block;font-size:var(--t-sm);color:var(--muted);margin:10px 0 4px}
+  input[type=text],input[type=password],textarea{width:100%;background:var(--surface-1);
+    color:var(--text);border:1px solid var(--line);border-radius:9px;padding:10px 12px;
+    font-size:var(--t-base);font-family:inherit;transition:border-color var(--dur-fast)}
+  input[type=text]:focus,input[type=password]:focus,textarea:focus{border-color:var(--accent);
+    outline:none;box-shadow:0 0 0 3px #3b82f622}
+  textarea{min-height:120px;resize:vertical;white-space:pre;font-family:var(--mono);font-size:var(--t-sm)}
+  /* wizard buttons are the roomy kind; the dashboard's compact ones keep theme.py's size */
+  .step button{padding:10px 16px;font-size:var(--t-base);border-radius:9px}
+  .step .acts button{padding:4px 10px;font-size:var(--t-xs);border-radius:var(--r-sm)}
   .btns{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
-  .pill{font-size:11px;font-weight:650;padding:3px 9px;border-radius:999px;text-transform:uppercase;letter-spacing:.4px}
-  .pill.ok{color:var(--live);background:#052e16;border:1px solid #14532d}
-  .pill.bad{color:var(--down);background:#3b0d0d;border:1px solid #7a1d1d}
-  .pill.warn{color:var(--stall);background:#3a2a06;border:1px solid #78500a}
-  .muted{color:var(--muted);font-size:13px}
   .issues{list-style:none;padding:0;margin:10px 0 0}
-  .issues li{padding:8px 10px;background:#3b0d0d33;border:1px solid #7a1d1d;border-radius:8px;margin:6px 0;font-size:13px}
+  .issues li{padding:8px 10px;background:#3b0d0d33;border:1px solid var(--down-line);
+    border-radius:var(--r-sm);margin:6px 0;font-size:var(--t-md)}
   .tabs{display:flex;gap:8px;margin-bottom:14px}
-  .tab{padding:8px 14px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);
-    color:var(--muted);cursor:pointer;font-size:13px;font-weight:600}
-  .tab.active{color:var(--text);border-color:var(--accent);background:#0b2447}
+  .tab{padding:8px 14px;border-radius:9px;border:1px solid var(--line);background:var(--surface-1);
+    color:var(--muted);cursor:pointer;font-size:var(--t-md);font-weight:600;
+    transition:all var(--dur-fast)}
+  .tab.active{color:var(--text);border-color:var(--accent);background:var(--accent-dim)}
   .found{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-  .found .ip{padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);
-    cursor:pointer;font-size:13px;font-variant-numeric:tabular-nums}
+  .found .ip{padding:6px 10px;border:1px solid var(--line);border-radius:var(--r-sm);
+    background:var(--surface-1);cursor:pointer;font-size:var(--t-md);
+    font-variant-numeric:tabular-nums;transition:border-color var(--dur-fast)}
   .found .ip:hover{border-color:var(--accent)}
-  .preview{width:100%;max-height:300px;object-fit:contain;border-radius:10px;border:1px solid var(--line);background:#000}
-  .spinner{width:18px;height:18px;border:2px solid var(--line);border-top-color:var(--accent);
-    border-radius:50%;display:inline-block;animation:spin 1s linear infinite;vertical-align:middle}
-  @keyframes spin{to{transform:rotate(360deg)}}
-  .banner{background:#3a2a0633;border:1px solid #78500a;color:#fde68a;border-radius:10px;padding:12px 14px;
-    font-size:13px;margin-bottom:14px}
-  iframe{width:100%;height:440px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
-  .hide{display:none}
-  a{color:var(--accent)}
+  .preview{width:100%;max-height:320px;object-fit:contain;border-radius:var(--r-md);
+    border:1px solid var(--line);background:#000}
+
+  /* ---- step 4: one slim strip, the grid gets all remaining height ---- */
+  .strip{flex:0 0 auto;display:flex;align-items:center;gap:12px;padding:10px 16px;
+    border-bottom:1px solid var(--line);background:var(--surface-1);min-width:0}
+  .strip h2{font-size:var(--t-base);margin:0;white-space:nowrap}
+  .strip .live-note{color:var(--stall);font-size:var(--t-sm);white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .strip .pills{margin-left:auto}
+  .strip button{flex:0 0 auto;padding:6px 12px;font-size:var(--t-sm)}
 </style>
 </head>
 <body>
@@ -86,7 +105,7 @@ WIZARD_HTML = r"""<!doctype html>
   <div class="card" id="permCard"><div class="muted"><span class="spinner"></span> checking…</div></div>
   <div class="btns">
     <button class="ghost" onclick="loadPerms()">Re-check</button>
-    <button onclick="fixPerms(this)">Grant / Fix</button>
+    <button class="primary" onclick="fixPerms(this)">Grant / Fix</button>
     <button class="ok" onclick="go(2)">Continue →</button>
   </div>
 </section>
@@ -105,9 +124,10 @@ WIZARD_HTML = r"""<!doctype html>
 <!-- STEP 3: cameras -->
 <section class="step" id="step3">
   <h2>Add cameras</h2>
-  <p class="lead">Find a camera and preview it, or import many at once.</p>
+  <p class="lead">Find a camera by IP, paste its RTSP URL, or import many at once.</p>
   <div class="tabs">
     <div class="tab active" id="tabQuick" onclick="tab('quick')">Quick (one camera)</div>
+    <div class="tab" id="tabRtsp" onclick="tab('rtsp')">RTSP URL</div>
     <div class="tab" id="tabBulk" onclick="tab('bulk')">Bulk import</div>
   </div>
 
@@ -121,24 +141,22 @@ WIZARD_HTML = r"""<!doctype html>
         <div style="flex:1"><label>Username</label><input id="user" type="text" value="admin"></div>
         <div style="flex:1"><label>Password</label><input id="pass" type="password" placeholder="camera password"></div>
       </div>
-      <div class="btns"><button onclick="testCam(this)">Test camera</button></div>
+      <div class="btns"><button class="primary" onclick="testCam(this)">Test camera</button></div>
       <div id="testMsg" class="muted"></div>
-
-      <div id="manualBox" class="hide">
-        <label>Couldn't auto-detect — paste the full RTSP URL</label>
-        <input id="rtspManual" type="text" placeholder="rtsp://admin:pass@11.11.76.150:554/profile1">
-        <div class="btns"><button onclick="testManual(this)">Test URL</button></div>
-      </div>
     </div>
+  </div>
 
-    <div class="card hide" id="previewCard">
-      <div class="row"><span class="pill ok">camera OK</span><span class="muted" id="camInfo"></span></div>
-      <img class="preview" id="previewImg" alt="camera preview">
-      <div style="display:flex;gap:12px">
-        <div style="flex:1"><label>Camera name</label><input id="camName" type="text" placeholder="cam150"></div>
-        <div style="flex:1"><label>Pushed stream <span class="muted">(blank = auto-assign from server)</span></label><input id="pushed" type="text" placeholder="auto"></div>
-      </div>
-      <div class="btns"><button class="ok" onclick="addCam(this)">▶ Start streaming this camera</button></div>
+  <!-- rtsp url -->
+  <div id="rtsp" class="hide">
+    <div class="card">
+      <p class="muted" style="margin:0">Already know the camera's stream address? Paste it here —
+        no scan, no path guessing.</p>
+      <label>Camera RTSP URL</label>
+      <input id="rtspUrl" type="text" placeholder="rtsp://admin:pass@11.11.76.150:554/profile1">
+      <p class="muted" style="margin:8px 0 0">Special characters in the password must be
+        URL-encoded — <code>@</code> becomes <code>%40</code>.</p>
+      <div class="btns"><button class="primary" onclick="testRtsp(this)">Test URL</button></div>
+      <div id="rtspMsg" class="muted"></div>
     </div>
   </div>
 
@@ -155,22 +173,35 @@ cam160, rtsp://admin:YourPass%40123@11.11.76.160:554/profile1, 160"></textarea>
       <div id="bulkMsg" class="muted"></div>
     </div>
   </div>
+
+  <!-- shared preview + confirm (quick and rtsp tabs both land here) -->
+  <div class="card hide" id="previewCard">
+    <div class="row"><span class="pill ok">camera OK</span><span class="muted" id="camInfo"></span></div>
+    <img class="preview" id="previewImg" alt="camera preview">
+    <div style="display:flex;gap:12px">
+      <div style="flex:1"><label>Camera name</label><input id="camName" type="text" placeholder="cam150"></div>
+      <div style="flex:1"><label>Pushed stream <span class="muted">(blank = auto-assign from server)</span></label><input id="pushed" type="text" placeholder="auto"></div>
+    </div>
+    <div class="btns"><button class="ok" onclick="addCam(this)">▶ Start streaming this camera</button></div>
+  </div>
 </section>
 
-<!-- STEP 4: streaming -->
-<section class="step" id="step4">
-  <h2>Streaming to the cloud</h2>
-  <div class="banner">⚠ Data is being sent to the cloud. <b>Keep this running.</b>
-    Closing this window keeps it running in the system tray — do not fully quit the app.</div>
-  <iframe id="dashFrame" src="about:blank"></iframe>
-  <div class="btns">
-    <button class="ghost" onclick="go(3)">＋ Add another camera</button>
+<!-- STEP 4: streaming — one slim strip, then the grid takes the rest of the window -->
+<section class="step wide" id="step4">
+  <div class="strip">
+    <h2>Streaming to the cloud</h2>
+    <span class="live-note">⚠ Keep this running — closing the window keeps it streaming in the tray.</span>
+""" + DASH_KPI_HTML + r"""
+    <button class="ghost" onclick="go(3)">＋ Add camera</button>
   </div>
+""" + DASH_GRID_HTML + r"""
 </section>
 
 </main>
 <script>
-let CUR=1, RTSP=null;
+""" + DASH_JS + r"""
+
+let CUR=1, RTSP=null, CURTAB='quick';
 function go(n){
   CUR=n;
   document.querySelectorAll('.step').forEach(s=>s.classList.remove('show'));
@@ -180,7 +211,9 @@ function go(n){
   });
   if(n===1) loadPerms();
   if(n===2) checkServer();
-  if(n===4){ const f=document.getElementById('dashFrame'); if(f.src.endsWith('about:blank')) f.src='/dashboard'; }
+  // Poll only while the grid is on screen — the old build kept polling on every step.
+  // fit() needs a frame: the section has just become visible, so it has no box yet.
+  if(n===4){ startDash(); requestAnimationFrame(fit); } else { stopDash(); }
 }
 async function jget(u){const r=await fetch(u);return r.json();}
 async function jpost(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});return r.json();}
@@ -209,22 +242,28 @@ async function checkServer(){
   const r=await jget('/api/server/check');
   if(r.ok){
     c.innerHTML=`<div class="row"><span class="pill ok">connected</span><b>${r.host}:${r.port}</b>
-      <span class="muted" style="margin-left:auto">server reachable ✓</span></div>`;
+      <span class="muted" style="margin-left:auto">RTSP responding ✓</span></div>`;
     nx.disabled=false;
   }else{
     let li=(r.possible_issues||[]).map(x=>`<li>${x}</li>`).join('');
-    c.innerHTML=`<div class="row"><span class="pill bad">not reachable</span><b>${r.host}:${r.port}</b></div>
+    const label=(r.tcp_ok&&!r.rtsp_ok)?'TCP only — no RTSP':'not reachable';
+    c.innerHTML=`<div class="row"><span class="pill bad">${label}</span><b>${r.host}:${r.port}</b></div>
       <ul class="issues">${li}</ul>`;
   }
 }
 
 // step 3 tabs
+const TABS={quick:'tabQuick',rtsp:'tabRtsp',bulk:'tabBulk'};
 function tab(which){
-  document.getElementById('quick').classList.toggle('hide',which!=='quick');
-  document.getElementById('bulk').classList.toggle('hide',which!=='bulk');
-  document.getElementById('tabQuick').classList.toggle('active',which==='quick');
-  document.getElementById('tabBulk').classList.toggle('active',which==='bulk');
+  for(const [panel,btn] of Object.entries(TABS)){
+    document.getElementById(panel).classList.toggle('hide',panel!==which);
+    document.getElementById(btn).classList.toggle('active',panel===which);
+  }
+  // a stream tested in one tab must not be addable from another
+  CURTAB=which; RTSP=null;
+  document.getElementById('previewCard').classList.add('hide');
 }
+function activeMsgId(){return CURTAB==='rtsp'?'rtspMsg':'testMsg';}
 async function scan(btn){
   const f=document.getElementById('found');btn.disabled=true;const t=btn.textContent;btn.textContent='Scanning…';
   f.innerHTML='<span class="muted"><span class="spinner"></span> scanning the local network…</span>';
@@ -239,34 +278,56 @@ async function testCam(btn){
   if(!ip){msg('testMsg','Enter the camera IP first.');return;}
   btn.disabled=true;const t=btn.textContent;btn.textContent='Testing…';
   msg('testMsg','<span class="spinner"></span> trying to connect to the camera…');
-  const r=await jpost('/api/camera/test',{ip,user:document.getElementById('user').value,password:document.getElementById('pass').value});
+  const user=document.getElementById('user').value,pass=document.getElementById('pass').value;
+  const r=await jpost('/api/camera/test',{ip,user,password:pass});
   btn.textContent=t;btn.disabled=false;
-  if(r.ok){document.getElementById('manualBox').classList.add('hide');onCameraOk(r);}
-  else{msg('testMsg','');document.getElementById('manualBox').classList.remove('hide');
-    document.getElementById('rtspManual').value='rtsp://'+ip+':554/';}
+  if(r.ok){onCameraOk(r);return;}
+  // Auto-detect failed — hand off to the RTSP tab with a best-guess URL to edit.
+  msg('testMsg','');
+  const creds=user?encodeURIComponent(user)+':'+encodeURIComponent(pass)+'@':'';
+  tab('rtsp');
+  document.getElementById('rtspUrl').value='rtsp://'+creds+ip+':554/';
+  msg('rtspMsg','<span class="pill warn">not detected</span> No common RTSP path worked for '+ip+
+      ' — check the camera manual and edit the URL above.');
 }
-async function testManual(btn){
-  const rtsp=document.getElementById('rtspManual').value.trim();
-  if(!rtsp){return;}
+async function testRtsp(btn){
+  const rtsp=document.getElementById('rtspUrl').value.trim();
+  if(!rtsp){msg('rtspMsg','Paste the camera RTSP URL first.');return;}
+  if(!/^rtsp:\/\//i.test(rtsp)){
+    msg('rtspMsg','<span class="pill bad">invalid</span> The URL must start with <code>rtsp://</code>.');return;}
   btn.disabled=true;const t=btn.textContent;btn.textContent='Testing…';
+  msg('rtspMsg','<span class="spinner"></span> trying to open the stream…');
   const r=await jpost('/api/camera/test',{rtsp});
   btn.textContent=t;btn.disabled=false;
-  if(r.ok) onCameraOk(r); else msg('testMsg','<span class="pill bad">failed</span> '+(r.error||'could not open stream'));
+  if(r.ok) onCameraOk(r);
+  else msg('rtspMsg','<span class="pill bad">failed</span> '+(r.error||'could not open stream'));
+}
+function camNameFor(rtspUrl){
+  const ip=CURTAB==='quick'?(document.getElementById('ip').value||'').trim():'';
+  const host=ip||hostOf(rtspUrl);
+  if(!host) return '';
+  return /^\d+(\.\d+){3}$/.test(host) ? 'cam'+host.split('.').pop() : 'cam_'+host.replace(/[^A-Za-z0-9]+/g,'_');
+}
+function hostOf(rtspUrl){
+  try{ const h=new URL(rtspUrl).hostname; if(h) return h; }catch(e){}
+  const m=/^rtsp:\/\/(?:[^@/]*@)?\[?([^\]:/?#]+)/i.exec(rtspUrl||'');
+  return m?m[1]:'';
 }
 function onCameraOk(r){
   RTSP=r.rtsp;
   document.getElementById('camInfo').textContent=r.info||'';
   document.getElementById('previewImg').src='/api/camera/preview?rtsp='+encodeURIComponent(r.rtsp)+'&t='+Date.now();
-  const ip=(document.getElementById('ip').value||'').trim();
-  if(ip&&!document.getElementById('camName').value) document.getElementById('camName').value='cam'+ip.split('.').pop();
+  const nameEl=document.getElementById('camName');
+  if(!nameEl.value) nameEl.value=camNameFor(r.rtsp);
   document.getElementById('previewCard').classList.remove('hide');
   document.getElementById('previewCard').scrollIntoView({behavior:'smooth'});
-  msg('testMsg','<span class="pill ok">connected</span> '+(r.info||''));
+  msg(activeMsgId(),'<span class="pill ok">connected</span> '+(r.info||''));
 }
 async function addCam(btn){
   const name=document.getElementById('camName').value.trim();
   let pushed=document.getElementById('pushed').value.trim();
   if(!name){alert('Enter a camera name.');return;}
+  if(!RTSP){alert('Test a camera first.');return;}
   btn.disabled=true;
   let token='';
   if(!pushed){
@@ -284,9 +345,12 @@ async function addCam(btn){
   }
   btn.textContent='Starting…';
   await jpost('/api/camera/add',{name,rtsp:RTSP,pushed_stream:pushed,token});
-  // reset quick panel for next camera
+  // reset the entry panels for the next camera
   document.getElementById('previewCard').classList.add('hide');
   document.getElementById('camName').value='';document.getElementById('pushed').value='';
+  document.getElementById('rtspUrl').value='';
+  msg('rtspMsg','');msg('testMsg','');
+  RTSP=null;
   btn.disabled=false;btn.textContent='▶ Start streaming this camera';
   go(4);
 }
@@ -309,4 +373,4 @@ go(1);
 </script>
 </body>
 </html>
-"""
+""")

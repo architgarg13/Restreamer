@@ -10,6 +10,7 @@ media genuinely leaving the box toward the cloud, not merely "process alive". If
 future output format does report bytes, ``bytes_per_sec`` is populated too.
 """
 
+import os
 import subprocess
 import threading
 import time
@@ -17,7 +18,7 @@ from collections import deque
 from typing import Optional, Dict, Any
 
 from ffmpeg_path import FFMPEG, FFPROBE
-from util import redact
+from util import redact, hidden_kwargs
 
 
 # State machine (also the pill text in the UI)
@@ -31,12 +32,14 @@ STOPPED = 'stopped'
 
 class Stream:
     def __init__(self, name: str, input_url: str, output_url: str,
-                 retry_secs: float = 5.0, stall_secs: float = 8.0):
+                 retry_secs: float = 5.0, stall_secs: float = 8.0, dead_secs: float = 20.0):
         self.name = name
         self.input_url = input_url
         self.output_url = output_url
         self.retry_secs = retry_secs
-        self.stall_secs = stall_secs
+        # stall_secs = when to LABEL the feed stalled; dead_secs = when to force a reconnect.
+        self.stall_secs = float(os.environ.get('RESTREAMER_STALL_SECS', stall_secs))
+        self.dead_secs = float(os.environ.get('RESTREAMER_DEAD_SECS', dead_secs))
 
         self._lock = threading.Lock()
         self.proc: Optional[subprocess.Popen] = None
@@ -128,6 +131,7 @@ class Stream:
                     stderr=subprocess.PIPE,
                     universal_newlines=True,
                     bufsize=1,
+                    **hidden_kwargs(),
                 )
             except Exception as e:
                 self.last_error = str(e)
@@ -198,12 +202,27 @@ class Stream:
                 block = {}
 
     def _watchdog(self, proc):
-        """Flip to STALLED if ffmpeg stops emitting progress while still alive."""
+        """Detect a frozen feed and KILL ffmpeg so the supervisor loop reconnects.
+
+        ffmpeg on a silently-stalled RTSP input can hang without exiting; without this
+        the stream would sit STALLED until a manual Restart. Killing it makes
+        _read_progress return -> the loop reconnects automatically (headless, no user).
+        """
         while self.running and proc.poll() is None:
-            if self.last_progress_ts and (time.time() - self.last_progress_ts) > self.stall_secs:
+            ref = self.last_progress_ts or self.started_at or time.time()
+            gap = time.time() - ref
+            if gap > self.dead_secs:
+                self.bytes_per_sec = 0.0
+                self._set(RECONNECTING, 'stalled — auto-restarting')
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+                return
+            if self.last_progress_ts and gap > self.stall_secs:
                 self.bytes_per_sec = 0.0
                 self._set(STALLED, 'no data flowing to cloud')
-            time.sleep(2)
+            time.sleep(1)
 
     def _drain_stderr(self, proc):
         try:
@@ -290,7 +309,8 @@ def probe(input_url: str, timeout: float = 6.0) -> Dict[str, Any]:
         input_url,
     ]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout + 5)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout + 5,
+                           **hidden_kwargs())
     except subprocess.TimeoutExpired:
         return {'ok': False, 'error': 'timeout (no response)'}
     except FileNotFoundError:
