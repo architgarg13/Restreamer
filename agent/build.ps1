@@ -17,6 +17,7 @@ if (-not (Test-Path ffmpeg.exe)) {
 }
 
 pyinstaller --onefile --windowed --name restreamer main.py `
+    --icon restreamer.ico `
     --add-binary "ffmpeg.exe;." `
     --add-binary "ffprobe.exe;." `
     --collect-all uvicorn `

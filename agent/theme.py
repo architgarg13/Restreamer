@@ -86,6 +86,17 @@ BASE_CSS = r"""
   }
 """
 
+# --- brand lockup -----------------------------------------------------------
+# The mark is a dark rounded tile, so it sits flush on the UI surface without a
+# plate behind it. Sized in em so it tracks the header's font size.
+BRAND_CSS = r"""
+  .brand{display:flex;align-items:center;gap:10px;min-width:0;flex:0 0 auto}
+  .brand img{width:32px;height:32px;border-radius:8px;display:block;flex:0 0 auto}
+  .brand .wordmark{font-size:var(--t-lg);font-weight:650;letter-spacing:.2px;white-space:nowrap}
+  .brand .by{font-size:10px;color:var(--muted);white-space:nowrap;align-self:flex-end;
+             padding-bottom:3px;letter-spacing:.3px}
+"""
+
 SPINNER_CSS = r"""
   .spinner{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--accent);
            border-radius:50%;display:inline-block;animation:spin .9s linear infinite;

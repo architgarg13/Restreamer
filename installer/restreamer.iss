@@ -11,7 +11,7 @@
 [Setup]
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppPublisher=Restreamer
+AppPublisher=samajh.ai
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
@@ -21,7 +21,7 @@ SolidCompression=yes
 PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64compatible
 WizardStyle=modern
-; SetupIconFile=restreamer.ico   ; optional: drop a restreamer.ico here to brand the installer
+SetupIconFile=..\agent\restreamer.ico
 UninstallDisplayIcon={app}\{#AppExe}
 
 [Files]

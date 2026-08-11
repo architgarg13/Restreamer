@@ -11,7 +11,8 @@ directly instead of in an iframe, so there is one header, one footer and one scr
 context rather than two nested ones.
 """
 
-from theme import TOKENS_CSS, BASE_CSS, SPINNER_CSS
+from theme import TOKENS_CSS, BASE_CSS, SPINNER_CSS, BRAND_CSS
+from brand import LOGO_MARK, FAVICON
 from dashboard import DASH_CSS, DASH_JS, DASH_KPI_HTML, DASH_GRID_HTML, KPI_CSS
 
 WIZARD_HTML = (r"""<!doctype html>
@@ -19,14 +20,14 @@ WIZARD_HTML = (r"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Restreamer Setup</title>
+<title>Restreamer</title>
+<link rel="icon" href='""" + FAVICON + r"""'>
 <style>
-""" + TOKENS_CSS + BASE_CSS + SPINNER_CSS + KPI_CSS + DASH_CSS + r"""
+""" + TOKENS_CSS + BASE_CSS + SPINNER_CSS + BRAND_CSS + KPI_CSS + DASH_CSS + r"""
   /* ---- app shell: full height, the page itself never scrolls ---- */
   body{display:flex;flex-direction:column;overflow:hidden}
   header{flex:0 0 auto;padding:12px 20px;border-bottom:1px solid var(--line);
     background:var(--surface-1);display:flex;align-items:center;gap:14px;min-width:0}
-  header h1{font-size:var(--t-lg);margin:0;font-weight:650;white-space:nowrap}
   .stepper{display:flex;gap:6px;margin-left:auto;flex-wrap:nowrap}
   .stepper .s{font-size:var(--t-sm);color:var(--muted);padding:4px 11px;border-radius:var(--r-pill);
     border:1px solid var(--line);white-space:nowrap;transition:all var(--dur) var(--ease)}
@@ -88,7 +89,11 @@ WIZARD_HTML = (r"""<!doctype html>
 </head>
 <body>
 <header>
-  <h1>📡 Restreamer Setup</h1>
+  <div class="brand">
+    <img src='""" + LOGO_MARK + r"""' alt="">
+    <span class="wordmark">Restreamer</span>
+    <span class="by">by samajh.ai</span>
+  </div>
   <div class="stepper" id="stepper">
     <span class="s" data-n="1">1 · Permissions</span>
     <span class="s" data-n="2">2 · Server</span>

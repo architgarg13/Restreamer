@@ -14,7 +14,8 @@ The grid never scrolls. ``fit()`` measures the space it actually has and picks b
 column count and a card tier (full -> compact -> mini) so every camera is on screen.
 """
 
-from theme import TOKENS_CSS, BASE_CSS, SPINNER_CSS
+from theme import TOKENS_CSS, BASE_CSS, SPINNER_CSS, BRAND_CSS
+from brand import LOGO_MARK, FAVICON
 
 # ---------------------------------------------------------------------------
 DASH_CSS = r"""
@@ -462,9 +463,10 @@ DASHBOARD_HTML = (r"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RTSP Restreamer</title>
+<title>Restreamer</title>
+<link rel="icon" href='""" + FAVICON + r"""'>
 <style>
-""" + TOKENS_CSS + BASE_CSS + SPINNER_CSS + KPI_CSS + DASH_CSS + r"""
+""" + TOKENS_CSS + BASE_CSS + SPINNER_CSS + BRAND_CSS + KPI_CSS + DASH_CSS + r"""
   body{display:flex;flex-direction:column;overflow:hidden}
   header{flex:0 0 auto;background:var(--surface-1);border-bottom:1px solid var(--line);
          padding:12px 18px;display:flex;align-items:center;gap:14px;min-width:0}
@@ -475,7 +477,10 @@ DASHBOARD_HTML = (r"""<!doctype html>
 </head>
 <body>
 <header>
-  <h1>RTSP Restreamer</h1>
+  <div class="brand">
+    <img src='""" + LOGO_MARK + r"""' alt="">
+    <h1>Restreamer</h1>
+  </div>
   <span class="sub" id="target"></span>
 """ + DASH_KPI_HTML + r"""
 </header>
